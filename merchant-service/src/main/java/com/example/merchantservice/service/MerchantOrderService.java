@@ -6,8 +6,8 @@ import com.example.merchantservice.domain.MerchantOrderStatus;
 import com.example.merchantservice.events.MerchantOrderProcessedProducer;
 import com.example.merchantservice.events.dto.MerchantOrderCreatedEvent;
 import com.example.merchantservice.events.dto.MerchantOrderProcessedEvent;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,9 +18,9 @@ import java.util.Random;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
-@Slf4j
 public class MerchantOrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(MerchantOrderService.class);
 
     private final MerchantOrderRepository merchantOrderRepository;
     private final MerchantOrderProcessedProducer producer;
@@ -32,6 +32,11 @@ public class MerchantOrderService {
     private double failureProbability;
 
     private final Random random = new Random();
+
+    public MerchantOrderService(MerchantOrderRepository merchantOrderRepository, MerchantOrderProcessedProducer producer) {
+        this.merchantOrderRepository = merchantOrderRepository;
+        this.producer = producer;
+    }
 
     @Transactional
     public void process(MerchantOrderCreatedEvent event) {

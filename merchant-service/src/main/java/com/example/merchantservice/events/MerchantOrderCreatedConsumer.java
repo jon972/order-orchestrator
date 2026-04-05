@@ -4,8 +4,8 @@ import com.example.merchantservice.domain.MerchantOrderRepository;
 import com.example.merchantservice.events.dto.MerchantOrderCreatedEvent;
 import com.example.merchantservice.service.MerchantOrderService;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -13,9 +13,9 @@ import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
 
 @Component
-@RequiredArgsConstructor
-@Slf4j
 public class MerchantOrderCreatedConsumer {
+
+    private static final Logger log = LoggerFactory.getLogger(MerchantOrderCreatedConsumer.class);
 
     private final MerchantOrderService merchantOrderService;
     private final MerchantOrderRepository merchantOrderRepository;
@@ -24,12 +24,17 @@ public class MerchantOrderCreatedConsumer {
     @Value("${merchant.id}")
     private String merchantId;
 
+    public MerchantOrderCreatedConsumer(MerchantOrderService merchantOrderService, MerchantOrderRepository merchantOrderRepository, ObjectMapper objectMapper) {
+        this.merchantOrderService = merchantOrderService;
+        this.merchantOrderRepository = merchantOrderRepository;
+        this.objectMapper = objectMapper;
+    }
+
     @KafkaListener(topics = "merchant-order-created", groupId = "${spring.kafka.consumer.group-id}")
     public void consume(String message, Acknowledgment ack) {
         try {
             MerchantOrderCreatedEvent event = objectMapper.readValue(message, MerchantOrderCreatedEvent.class);
 
-            // Filter: skip events not for this merchant
             if (!merchantId.equals(event.getMerchantId())) {
                 ack.acknowledge();
                 return;
@@ -37,7 +42,6 @@ public class MerchantOrderCreatedConsumer {
 
             log.info("[{}] Received merchant-order-created: subOrderId={}", merchantId, event.getSubOrderId());
 
-            // Idempotency check
             if (merchantOrderRepository.existsByProcessedEventId(event.getEventId())) {
                 log.warn("[{}] Duplicate event {}, skipping", merchantId, event.getEventId());
                 ack.acknowledge();
@@ -48,7 +52,6 @@ public class MerchantOrderCreatedConsumer {
             ack.acknowledge();
 
         } catch (DataIntegrityViolationException e) {
-            // Race condition on idempotency: duplicate insert rejected by DB unique constraint
             log.warn("[{}] Duplicate event detected by DB constraint, skipping", merchantId);
             ack.acknowledge();
         } catch (Exception e) {

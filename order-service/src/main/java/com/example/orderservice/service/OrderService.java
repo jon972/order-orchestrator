@@ -9,8 +9,8 @@ import com.example.orderservice.events.OrderEventProducer;
 import com.example.orderservice.events.dto.MerchantOrderCreatedEvent;
 import com.example.orderservice.events.dto.MerchantOrderProcessedEvent;
 import com.example.orderservice.events.dto.OrderItemDto;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,13 +22,19 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
-@Slf4j
 public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final GlobalOrderRepository globalOrderRepository;
     private final SubOrderRepository subOrderRepository;
     private final OrderEventProducer orderEventProducer;
+
+    public OrderService(GlobalOrderRepository globalOrderRepository, SubOrderRepository subOrderRepository, OrderEventProducer orderEventProducer) {
+        this.globalOrderRepository = globalOrderRepository;
+        this.subOrderRepository = subOrderRepository;
+        this.orderEventProducer = orderEventProducer;
+    }
 
     @Transactional
     public GlobalOrderResponse createOrder(CreateOrderRequest request) {
@@ -39,7 +45,6 @@ public class OrderService {
                 .build();
         globalOrder = globalOrderRepository.save(globalOrder);
 
-        // Group items by merchantId
         Map<String, List<OrderItemRequest>> byMerchant = request.getItems().stream()
                 .collect(Collectors.groupingBy(OrderItemRequest::getMerchantId));
 
@@ -56,7 +61,7 @@ public class OrderService {
 
             List<OrderItemDto> itemDtos = items.stream()
                     .map(i -> new OrderItemDto(i.getProductId(), i.getQuantity()))
-                    .toList();
+                    .collect(Collectors.toList());
 
             MerchantOrderCreatedEvent event = MerchantOrderCreatedEvent.builder()
                     .eventId(UUID.randomUUID().toString())
@@ -82,7 +87,7 @@ public class OrderService {
         subOrderRepository.save(subOrder);
 
         List<SubOrder> allSubOrders = subOrderRepository.findAllByGlobalOrderId(event.getGlobalOrderId());
-        List<SubOrderStatus> statuses = allSubOrders.stream().map(SubOrder::getStatus).toList();
+        List<SubOrderStatus> statuses = allSubOrders.stream().map(SubOrder::getStatus).collect(Collectors.toList());
         GlobalOrderStatus newStatus = GlobalOrderStateCalculator.calculate(statuses);
 
         GlobalOrder globalOrder = globalOrderRepository.findById(event.getGlobalOrderId())
@@ -107,7 +112,7 @@ public class OrderService {
                         .merchantId(s.getMerchantId())
                         .status(s.getStatus().name())
                         .build())
-                .toList();
+                .collect(Collectors.toList());
         return GlobalOrderResponse.builder()
                 .id(order.getId())
                 .status(order.getStatus().name())
