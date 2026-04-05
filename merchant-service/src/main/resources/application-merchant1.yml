@@ -1,0 +1,11 @@
+merchant:
+  id: merchant-1
+  failure-probability: 0.2
+
+spring:
+  kafka:
+    consumer:
+      group-id: merchant-1-group
+
+server:
+  port: 8081
